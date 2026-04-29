@@ -1,11 +1,13 @@
 import os
 import json
 import asyncio
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from groq import Groq
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Union
 from interfaces import IFurnitureRepository, IVisionProvider
 from models import FurnitureItem
+from visualizer_provider import VisualizerProvider
 
 class FurnitureService:
     def __init__(self, repository: IFurnitureRepository):
@@ -37,6 +39,7 @@ class ReasoningService:
     def __init__(self, furniture_service: FurnitureService, vision_provider: IVisionProvider):
         self.furniture_service = furniture_service
         self.vision_provider = vision_provider
+        self.visualizer = VisualizerProvider()
         # Initialize Groq client for text-based reasoning
         self.groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
         self.text_model = "llama-3.3-70b-versatile"
@@ -50,8 +53,8 @@ class ReasoningService:
         )
         return completion.choices[0].message.content
 
-    async def generate_design_plan(self, image_bytes: bytes, user_query: str) -> List[Dict[str, Any]]:
-        """Orchestrates the full room styling workflow using Gemini for Vision and Groq for Reasoning."""
+    async def generate_design_plan(self, image_bytes: bytes, user_query: str) -> Dict[str, Any]:
+        """Orchestrates the full room styling workflow using Gemini for Vision and Groq for Reasoning, and Visualizer."""
         
         # Step A: Get expert room analysis from the Vision Provider (Gemini with Fallback)
         room_analysis = await self.vision_provider.analyze_image(image_bytes)
@@ -63,6 +66,7 @@ class ReasoningService:
             "Identify exactly 5 furniture recommendations to transform this room. "
             "PRIORITY RULE: If any existing furniture mentioned in the analysis conflicts with the 'User Desired Style', "
             "you MUST suggest replacing it. Suggest additions only for truly empty areas. "
+            "DE-DUPLICATION RULE: All 5 recommendations MUST be for completely different types of furniture (e.g., do not suggest two rugs or two tables). "
             "Return a JSON object with a 'recommendations' key. Each recommendation should be a search query "
             "that includes the target style (e.g., 'Minimalist modern sofa to replace old one', 'Cozy jute rug').\n"
             "Example: {\"recommendations\": [\"Search Query 1\", \"Search Query 2\", \"Search Query 3\", \"Search Query 4\", \"Search Query 5\"]}"
@@ -78,12 +82,22 @@ class ReasoningService:
         # Step C & D: Search RAG for each and pick the Best Match using Groq
         design_plan = []
         placed_zones = [] # Keep track of zones to avoid overlaps
+        used_categories = set() # Keep track of categories to strictly prevent duplicates
         
         for query in queries:
             # Search the IKEA catalog for candidates using the style-focused query
-            candidates = self.furniture_service.search_furniture(query, limit=3)
+            raw_candidates = self.furniture_service.search_furniture(query, limit=5)
+            
+            if not raw_candidates:
+                print(f"DEBUG: No results found in database for query: '{query}'")
+                continue
+
+            # Programmatic guardrail: Filter out candidates that belong to a category we've already used
+            candidates = [c for c in raw_candidates if c.Category not in used_categories][:3]
             
             if not candidates:
+                found_categories = [c.Category for c in raw_candidates]
+                print(f"DEBUG: Skipping query '{query}'. Found items in categories {found_categories}, but these are already used: {used_categories}")
                 continue
 
             candidates_text = "\n".join([
@@ -93,20 +107,23 @@ class ReasoningService:
 
             selection_prompt = (
                 "### SYSTEM INSTRUCTION\n"
-                "YOU ARE A PROFESSIONAL INTERIOR DESIGNER. YOUR GOAL IS A COMPLETE STYLE TRANSFORMATION.\n\n"
+                "YOU ARE A PROFESSIONAL INTERIOR DESIGNER. YOUR GOAL IS A BALANCED AND FUNCTIONAL LAYOUT.\n\n"
+                "### ZONE MAP (3x3 Grid)\n"
+                "- 1, 2, 3: Back wall (Left, Center, Right)\n"
+                "- 4, 5, 6: Middle of the room (Left, Center/Main, Right)\n"
+                "- 7, 8, 9: Front/Entrance area (Left, Center, Right)\n\n"
                 f"### CONTEXT\n"
                 f"Room Analysis: {room_analysis}\n"
                 f"User Design Goal: {user_query}\n"
                 f"Target Recommendation Query: {query}\n"
                 f"Catalog Candidates:\n{candidates_text}\n"
-                f"Zones already occupied in this plan: {', '.join(placed_zones)}\n\n"
+                f"STRICTLY FORBIDDEN ZONES (Already occupied): {', '.join(placed_zones)}\n\n"
                 "### TASK\n"
-                "Pick the SINGLE best item. If this is a replacement, be explicit.\n\n"
+                "Pick the SINGLE best item and assign it a UNIQUE zone. \n"
                 "### CONSTRAINTS\n"
-                "1. PLACEMENT: Use 3x3 grid zones. For replacements, start with 'REPLACE the existing [item] in [Zone]'.\n"
-                "2. JUSTIFICATION: Explain why this specific item resolves a style conflict or spatial flaw mentioned in the analysis.\n"
-                "3. UNIQUENESS: Do not place multiple items in the same grid zone.\n"
-                "4. ITEM NAME: Use the exact Name from the catalog candidates.\n\n"
+                "1. PLACEMENT: Describe the position naturally but include the Zone (e.g., 'In Zone 5, centered under the coffee table' or 'In Zone 3, to the right of the sofa').\n"
+                "2. JUSTIFICATION: Explain why this specific item resolves a style conflict or spatial flaw.\n"
+                "3. UNIQUENESS: Do not place multiple items in the same grid zone unless it is a replacement or a logical pairing (like a rug under a table).\n\n"
                 "### OUTPUT FORMAT\n"
                 "Return ONLY a JSON object with: item_id (int), justification (str), and placement (str)."
             )
@@ -133,6 +150,7 @@ class ReasoningService:
                 print(f"DEBUG: Groq selected: {best_item.Name} for zone: {placement_text}")
                 
                 placed_zones.append(placement_text)
+                used_categories.add(best_item.Category)
                 
                 design_plan.append({
                     "item_name": best_item.Name,
@@ -144,6 +162,7 @@ class ReasoningService:
             except Exception as e:
                 print(f"DEBUG Error during selection for {query}: {str(e)}")
                 # Fallback labels for easier debugging
+                used_categories.add(candidates[0].Category)
                 design_plan.append({
                     "item_name": candidates[0].Name,
                     "category": candidates[0].Category,
@@ -152,6 +171,13 @@ class ReasoningService:
                     "image_url": candidates[0].Image_URL
                 })
 
-        return design_plan
+        # --- Step E: Multimodal Visualizer ---
+        # Send the original room image and the finalized design plan to Gemini 1.5 Pro
+        print("--- Initiating Multimodal Visualization ---")
+        visualized_b64 = await self.visualizer.render_design(image_bytes, design_plan)
 
-        return design_plan
+        # Return both the plan and the visualizer's output
+        return {
+            "items": design_plan,
+            "visualized_image": visualized_b64
+        }

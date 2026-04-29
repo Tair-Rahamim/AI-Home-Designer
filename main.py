@@ -1,5 +1,8 @@
 from dotenv import load_dotenv
-load_dotenv()
+import os
+# Load environment variables from .env file in the same directory as this file
+env_path = os.path.join(os.path.dirname(__file__), '.env')
+load_dotenv(dotenv_path=env_path)
 
 from fastapi import FastAPI, Depends, HTTPException, Query, UploadFile, File
 from typing import List
@@ -18,7 +21,8 @@ app = FastAPI(
 )
 
 # Initialize the repository once (Singleton pattern)
-_repository = ChromaDBRepository(db_path="./chroma_db", collection_name="ikea_furniture")
+db_path = os.path.join(os.path.dirname(__file__), "chroma_db")
+_repository = ChromaDBRepository(db_path=db_path, collection_name="ikea_furniture")
 # Initialize services
 _furniture_service = FurnitureService(_repository)
 

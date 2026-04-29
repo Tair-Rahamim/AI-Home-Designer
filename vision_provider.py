@@ -2,7 +2,8 @@ import os
 import io
 import asyncio
 from PIL import Image
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from interfaces import IVisionProvider
 
 class GeminiVisionProvider(IVisionProvider):
@@ -13,18 +14,9 @@ class GeminiVisionProvider(IVisionProvider):
                 "WARNING: GOOGLE_API_KEY environment variable not found. "
                 "To use the Vision service, please set it as the GOOGLE_API_KEY environment variable."
             )
+            self.client = None
         else:
-            genai.configure(api_key=self.api_key)
-            
-            # Temporary snippet to list available models for debugging
-            try:
-                print("--- Discovering available Google models ---")
-                for m in genai.list_models():
-                    if 'generateContent' in m.supported_generation_methods:
-                        print(f"Available model: {m.name}")
-                print("--- Discovery complete ---")
-            except Exception as e:
-                print(f"Warning: Could not list models: {e}")
+            self.client = genai.Client(api_key=self.api_key)
             
         # List of Flash models to try in order (Fallback mechanism)
         self.model_names = [
@@ -56,13 +48,15 @@ class GeminiVisionProvider(IVisionProvider):
             for model_name in self.model_names:
                 try:
                     print(f"Attempting analysis with model: {model_name}")
-                    model = genai.GenerativeModel(model_name)
                     
                     # Convert the raw image bytes to a PIL Image
                     image = Image.open(io.BytesIO(image_bytes))
                     
                     # Send the text prompt and the PIL image directly to the Gemini model
-                    response = model.generate_content([self.prompt, image])
+                    response = self.client.models.generate_content(
+                        model=model_name,
+                        contents=[self.prompt, image]
+                    )
                     
                     if not response.text:
                         continue # Try next model if response is empty
