@@ -47,9 +47,11 @@ const LOADING_MESSAGES = [
 
 export default function Home() {
   const [items, setItems] = useState<FurnitureItem[] | null>(null);
+  const [visualizedImage, setVisualizedImage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [currentMessageIndex, setCurrentMessageIndex] = useState(0);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [currentStyle, setCurrentStyle] = useState("");
 
   // Cycle through loading messages
   useEffect(() => {
@@ -64,25 +66,50 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [isLoading]);
 
-  const handleDesign = (image: File | null, style: string) => {
+  const handleDesign = async (image: File | null, style: string) => {
     if (!image) return;
     
     // Create preview for reference card
     const previewUrl = URL.createObjectURL(image);
     setImagePreview(previewUrl);
+    setCurrentStyle(style);
     
-    console.log("Designing with:", style);
     setIsLoading(true);
-    
-    // Simulate API call
-    setTimeout(() => {
-      setItems(MOCK_DATA);
+    setItems(null);
+    setVisualizedImage(null);
+
+    const formData = new FormData();
+    formData.append("file", image);
+    formData.append("style", style);
+
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/design`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error("Server response was not ok");
+      }
+
+      const data = await response.json();
+      
+      // The backend returns { design_plan: { items: [...], visualized_image: "..." } }
+      const plan = data.design_plan;
+      setItems(plan.items);
+      setVisualizedImage(plan.visualized_image);
+      
+    } catch (error) {
+      console.error("Design generation failed:", error);
+      alert("Server is resting, please try again later.");
+    } finally {
       setIsLoading(false);
-    }, 6000); // Longer timeout to see the messages
+    }
   };
 
   const handleReset = () => {
     setItems(null);
+    setVisualizedImage(null);
     if (imagePreview) {
       URL.revokeObjectURL(imagePreview);
       setImagePreview(null);
@@ -179,7 +206,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="px-2">
-                    <h3 className="font-bold text-lg">Targeting: Cozy Scandi</h3>
+                    <h3 className="font-bold text-lg capitalize">Targeting: {currentStyle}</h3>
                     <p className="text-sm text-muted-foreground leading-relaxed">
                       Recommendations chosen to maximize natural light and spatial flow based on this layout.
                     </p>
@@ -203,7 +230,7 @@ export default function Home() {
                     <h2 className="text-3xl font-bold text-foreground tracking-tight">Your Custom Design Plan</h2>
                   </div>
                   <div className="bg-zinc-100 dark:bg-zinc-800 px-4 py-2 rounded-full text-sm font-medium text-zinc-600 dark:text-zinc-400">
-                    3 Items Recommended
+                    {items.length} Items Recommended
                   </div>
                 </div>
 
@@ -217,26 +244,36 @@ export default function Home() {
               </div>
             </div>
             
-            {/* Visualizer Preview Mock */}
+            {/* Visualizer Preview */}
             <div className="mt-20 p-8 md:p-12 bg-zinc-900 rounded-[2.5rem] overflow-hidden relative">
               <div className="relative z-10 grid md:grid-cols-2 gap-12 items-center">
                 <div className="space-y-6">
-                  <Badge className="bg-zinc-100 text-zinc-900 hover:bg-zinc-200 border-none px-4 py-1 text-sm">Preview</Badge>
+                  <Badge className="bg-zinc-100 text-zinc-900 hover:bg-zinc-200 border-none px-4 py-1 text-sm">Vision Engine</Badge>
                   <h3 className="text-3xl md:text-5xl font-bold text-white leading-tight">See it in your room</h3>
                   <p className="text-zinc-400 text-lg">
-                    Our multimodal AI has rendered your choices directly onto your uploaded photo. Check out the transformation!
+                    Our multimodal AI has rendered your choices directly onto your uploaded photo.
                   </p>
-                  <Button size="lg" className="bg-white text-zinc-900 hover:bg-zinc-100 rounded-full h-14 px-8 text-lg font-bold">
-                    View Visualizer
-                  </Button>
+                  {visualizedImage && (
+                    <a href={`data:image/png;base64,${visualizedImage}`} download="ai-design-plan.png">
+                      <Button size="lg" className="bg-white text-zinc-900 hover:bg-zinc-100 rounded-full h-14 px-8 text-lg font-bold">
+                        Download Rendering
+                      </Button>
+                    </a>
+                  )}
                 </div>
                 <div className="relative aspect-video bg-zinc-800 rounded-2xl border border-zinc-700 shadow-2xl flex items-center justify-center overflow-hidden">
-                   {/* Placeholder for visualizer image */}
-                   <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1555041469-a586c61ea9bc?q=80&w=2070&auto=format&fit=crop')] bg-cover bg-center opacity-60 grayscale hover:grayscale-0 transition-all duration-1000" />
-                   <div className="relative z-20 text-white/50 flex flex-col items-center">
-                      <Sparkles className="w-12 h-12 mb-2" />
-                      <span className="font-medium tracking-widest uppercase text-xs">AI Visualization Engine</span>
-                   </div>
+                   {visualizedImage ? (
+                      <img 
+                        src={`data:image/png;base64,${visualizedImage}`} 
+                        alt="AI Design Rendering" 
+                        className="absolute inset-0 object-cover w-full h-full"
+                      />
+                   ) : (
+                     <div className="relative z-20 text-white/50 flex flex-col items-center">
+                        <Sparkles className="w-12 h-12 mb-2" />
+                        <span className="font-medium tracking-widest uppercase text-xs">Processing Visualization...</span>
+                     </div>
+                   )}
                 </div>
               </div>
             </div>

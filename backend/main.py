@@ -4,20 +4,29 @@ import os
 env_path = os.path.join(os.path.dirname(__file__), '.env')
 load_dotenv(dotenv_path=env_path)
 
-from fastapi import FastAPI, Depends, HTTPException, Query, UploadFile, File
-from typing import List
+from fastapi import FastAPI, Depends, HTTPException, Query, UploadFile, File, Form
+from fastapi.middleware.cors import CORSMiddleware
+from typing import List, Dict, Any, Optional
 
 from models import FurnitureItem
 from repository import ChromaDBRepository
 from service import FurnitureService, VisionService, ReasoningService
 from vision_provider import GeminiVisionProvider
-from typing import List, Dict, Any
 
 # Initialize the FastAPI app with metadata for Swagger UI documentation
 app = FastAPI(
     title="Room Stylist MVP API",
     description="REST API for the Room Stylist MVP to generate automated interior design plans.",
     version="1.0.0"
+)
+
+# CORS Configuration
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # Initialize the repository once (Singleton pattern)
@@ -79,18 +88,18 @@ async def analyze_room(
         raise HTTPException(status_code=500, detail=f"Image analysis failed: {str(e)}")
 
 @app.post(
-    "/design-plan",
+    "/design",
     summary="Generate Design Plan",
     description="Orchestrates a full design plan including room analysis, furniture RAG search, and AI-driven selection."
 )
 async def create_design_plan(
     file: UploadFile = File(..., description="The image of the room to style"),
-    user_query: str = Query("Make it cozy and modern", description="User's design preference"),
+    style: str = Form("Cozy and modern", description="User's design preference"),
     service: ReasoningService = Depends(get_reasoning_service)
 ):
     try:
         contents = await file.read()
-        plan = await service.generate_design_plan(contents, user_query)
+        plan = await service.generate_design_plan(contents, style)
         return {"design_plan": plan}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate design plan: {str(e)}")
