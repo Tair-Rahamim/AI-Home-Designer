@@ -34,7 +34,7 @@ export function FurnitureCard({ item }: FurnitureCardProps) {
           <div className="flex items-start gap-2">
             <MapPin className="w-4 h-4 mt-1 shrink-0 text-zinc-400" />
             <Badge variant="outline" className="text-xs font-semibold border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900 px-3 py-1 rounded-lg">
-              {item.placement}
+              {item.friendly_placement}
             </Badge>
           </div>
         </div>
@@ -60,6 +60,7 @@ export function FurnitureCard({ item }: FurnitureCardProps) {
         <Button 
           variant="default"
           className="w-full h-12 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200 transition-all font-bold rounded-xl shadow-md"
+          onClick={() => window.open(item.product_url || "#", "_blank", "noopener,noreferrer")}
         >
           View on IKEA
           <ExternalLink className="w-4 h-4 ml-2 opacity-70" />

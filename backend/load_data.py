@@ -3,15 +3,18 @@ from repository import ChromaDBRepository
 from service import FurnitureService
 
 def main():
+    # Get the directory of the current script
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    
     print("Initializing ChromaDB Repository...")
     # Instantiate the repository
-    repository = ChromaDBRepository(db_path="./chroma_db", collection_name="ikea_furniture")
+    repository = ChromaDBRepository(db_path=os.path.join(script_dir, "chroma_db"), collection_name="ikea_furniture")
     
     print("Initializing Furniture Service...")
     # Inject repository into the service layer
     service = FurnitureService(repository)
     
-    csv_file_path = "ikea_catalog.csv"
+    csv_file_path = os.path.join(script_dir, "catalog.csv")
     
     if not os.path.exists(csv_file_path):
         print(f"Error: {csv_file_path} not found in the current directory.")

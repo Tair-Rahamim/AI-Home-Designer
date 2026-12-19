@@ -18,6 +18,9 @@ class VisualizerProvider:
             
         # Using Gemini 3.1 Flash Image Preview for multimodal image-to-image synthesis
         self.model_name = "gemini-3.1-flash-image-preview"
+        
+        # When True, calculates token cost without sending the actual generation request
+        self.debug_mode = False
 
     def _resize_image(self, img: Image.Image, max_size: int = 1024) -> Image.Image:
         """Resize image while maintaining aspect ratio, if it exceeds max_size."""
@@ -86,9 +89,13 @@ class VisualizerProvider:
         # 2. Prepare the multimodal contents
         contents = []
         instructions = (
-            "You are a visual interior design engine. Based on the original room photo "
-            "and the provided furniture images, generate a NEW image where the room is redesigned. "
-            "Place the furniture at the specified zones. Return the result as an image."
+            "You are an expert visual interior design engine. Your task is to take the original empty room photo "
+            "and composite the provided reference furniture images into it.\n"
+            "CRITICAL INSTRUCTIONS:\n"
+            "1. Maintain the structural layout, walls, flooring, and windows of the 'Original Room Photo'.\n"
+            "2. Seamlessly place each piece of furniture from the references into the exact 'Placement Zone' described.\n"
+            "3. Match the lighting, shadows, and perspective of the original room so the result looks completely photorealistic.\n"
+            "4. OUTPUT ONLY THE FINAL GENERATED IMAGE. Do not include any introductory or explanatory text."
         )
         contents.append(types.Part.from_text(text=instructions))
         
@@ -121,6 +128,30 @@ class VisualizerProvider:
                     contents.append(types.Part.from_bytes(data=img_byte_arr.getvalue(), mime_type="image/jpeg"))
                 except Exception as e:
                     print(f"Visualizer Error parsing furniture image for {item['item_name']}: {e}")
+
+        # Check debug mode before sending
+        if self.debug_mode:
+            try:
+                # Calculate token usage without incurring generation costs
+                token_response = self.client.models.count_tokens(
+                    model=self.model_name,
+                    contents=contents
+                )
+                tokens = token_response.total_tokens
+                # Flash is roughly $0.075 per 1M input tokens
+                cost_estimate = (tokens / 1_000_000) * 0.075
+                
+                print("\n" + "="*50)
+                print("🚨 DEBUG MODE ENABLED: REQUEST BLOCKED TO SAVE COSTS 🚨")
+                print(f"Items included in request: {len(valid_items)} furniture pieces + original room")
+                print(f"Total Input Tokens: {tokens}")
+                print(f"Estimated Input Cost: ${cost_estimate:.6f}")
+                print("="*50 + "\n")
+                
+                return None
+            except Exception as e:
+                print(f"Error calculating tokens in debug mode: {e}")
+                return None
 
         # 3. Call Gemini API with Retry Logic
         attempts = 3

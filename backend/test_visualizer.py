@@ -1,115 +1,60 @@
 import os
-import requests
-from PIL import Image
-import torch
-from diffusers import StableDiffusionImg2ImgPipeline
+import httpx
+import asyncio
+from google import genai
+from google.genai import types
 from dotenv import load_dotenv
-import numpy as np
 
 load_dotenv()
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 
-INPUT_IMAGE_PATH = r"C:\Users\Noy\Desktop\Ai Home Designer\AI-Home-Designer\my_living_room.jpg"
-FURNITURE_URL = "https://www.ikea.com/il/he/images/products/stockholm-coffee-table-walnut-veneer__0181245_pe332924_s5.jpg"
-OUTPUT_PATH = "final_design.png"
-MODEL_ID = "runwayml/stable-diffusion-v1-5"
+# יצירת קליינט
+client = genai.Client(api_key=GOOGLE_API_KEY)
 
-PROMPT = (
-    "A photorealistic interior design photo of a modern living room, "
-    "with a STOCKHOLM walnut coffee table placed naturally in the center, "
-    "high-end lighting, clean and elegant, 8k resolution, professional photography"
-)
+async def test_generation():
+    # השם המלא כפי שהוא מופיע ב-API Docs
+    model_id = "models/gemini-1.5-flash" 
 
-NEGATIVE_PROMPT = (
-    "ugly, blurry, distorted, low quality, cartoon, drawing, "
-    "extra furniture, cluttered, dark, bad anatomy"
-)
+    room_url = "https://i.ibb.co/98b2d8/room-original.jpg"
+    sofa_url = "https://www.ikea.com/il/he/images/products/stockholm-2025-4-seat-sofa-alhamn-beige__1362840_pe955335_s5.jpg?f=xl"
+    lamp_url = "https://www.ikea.com/il/he/images/products/blaenkfyr-floor-lamp-nickel-plated__1342648_pe949079_s5.jpg?f=xl"
 
+    print("--- Fetching images... ---")
+    async with httpx.AsyncClient() as http_client:
+        try:
+            room_data = (await http_client.get(room_url)).content
+            sofa_data = (await http_client.get(sofa_url)).content
+            lamp_data = (await http_client.get(lamp_url)).content
+        except Exception as e:
+            print(f"Error fetching images: {e}")
+            return
 
-def load_image_from_url(url: str) -> Image.Image:
-    print("Downloading furniture image...")
-    res = requests.get(url, timeout=10)
-    res.raise_for_status()
-    from io import BytesIO
-    img = Image.open(BytesIO(res.content)).convert("RGB")
-    print("✅ Furniture image loaded.")
-    return img
-
-
-def load_image_from_path(path: str) -> Image.Image:
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"❌ Error: File {path} not found.")
-    img = Image.open(path).convert("RGB")
-    print("✅ Room image loaded.")
-    return img
-
-
-def resize_image(img: Image.Image, size=(768, 512)) -> Image.Image:
-    """Stable Diffusion works best with multiples of 64"""
-    return img.resize(size, Image.LANCZOS)
-
-
-def blend_images(room: Image.Image, furniture: Image.Image, alpha=0.15) -> Image.Image:
+    prompt_text = """
+    Task: Create a single, realistic photograph of the provided room, but with new specific furniture integrated.
+    Instructions: Replace the original sofa with the exact Beige Sofa provided. Place the exact Lamp provided in the back-right corner.
     """
-    Subtle blending of the furniture image into the room image as a 'hint' for the model.
-    The higher the alpha, the more the furniture influences the result.
-    """
-    furniture_resized = furniture.resize(room.size, Image.LANCZOS)
-    room_array = np.array(room, dtype=np.float32)
-    furniture_array = np.array(furniture_resized, dtype=np.float32)
-    blended = (1 - alpha) * room_array + alpha * furniture_array
-    return Image.fromarray(blended.astype(np.uint8))
 
+    print(f"--- Sending to {model_id}... ---")
+    
+    try:
+        response = client.models.generate_content(
+            model=model_id,
+            contents=[
+                prompt_text,
+                types.Part.from_bytes(data=room_data, mime_type='image/jpeg'),
+                types.Part.from_bytes(data=sofa_data, mime_type='image/jpeg'),
+                types.Part.from_bytes(data=lamp_data, mime_type='image/jpeg'),
+            ]
+        )
 
-def run_pipeline():
-    print("\n--- AI Home Designer | Stable Diffusion Pipeline ---\n")
-
-    # 1. Load images
-    room_img = load_image_from_path(INPUT_IMAGE_PATH)
-    furniture_img = load_image_from_url(FURNITURE_URL)
-
-    # 2. Resize + Blend
-    room_img = resize_image(room_img)
-    furniture_img = resize_image(furniture_img)
-    init_image = blend_images(room_img, furniture_img, alpha=0.15)
-
-    # 3. Detect device (GPU / CPU)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    dtype = torch.float16 if device == "cuda" else torch.float32
-    print(f"🖥️  Running on: {device.upper()}")
-    if device == "cpu":
-        print("⚠️  No GPU detected - processing will take a few minutes. Sit back ☕")
-
-    # 4. Load the model
-    print(f"\nLoading model {MODEL_ID}...")
-    print("(First time download is ~4GB - it will be cached afterwards)")
-    pipe = StableDiffusionImg2ImgPipeline.from_pretrained(
-        MODEL_ID,
-        torch_dtype=dtype,
-        safety_checker=None,       # For speed
-        requires_safety_checker=False
-    )
-    pipe = pipe.to(device)
-
-    # Memory optimization (important for CPU)
-    pipe.enable_attention_slicing()
-    print("✅ Model loaded successfully.\n")
-
-    # 5. Generate image
-    print("Generating image...")
-    result = pipe(
-        prompt=PROMPT,
-        negative_prompt=NEGATIVE_PROMPT,
-        image=init_image,
-        strength=0.65,        # How much to change the original image (0=none, 1=everything)
-        guidance_scale=7.5,   # How closely to follow the prompt
-        num_inference_steps=30 if device == "cuda" else 20,  # Fewer steps on CPU
-    ).images[0]
-
-    # 6. Save
-    result.save(OUTPUT_PATH)
-    print(f"\n✅ Success! Image saved as {OUTPUT_PATH}")
-    print(f"📁 Full path: {os.path.abspath(OUTPUT_PATH)}")
-
+        # אם המודל מחזיר טקסט (כמו שקורה בדרך כלל ב-1.5 Flash)
+        if response.text:
+            print("--- Received Text Response ---")
+            print(response.text)
+            print("\nNote: Gemini 1.5 Flash usually describes the image. To get an actual file, we will need to use Imagen 3.")
+        
+    except Exception as e:
+        print(f"An error occurred during API call: {e}")
 
 if __name__ == "__main__":
-    run_pipeline()
+    asyncio.run(test_generation())

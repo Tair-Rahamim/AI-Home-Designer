@@ -66,6 +66,7 @@ class ReasoningService:
             "Identify exactly 5 furniture recommendations to transform this room. "
             "PRIORITY RULE: If any existing furniture mentioned in the analysis conflicts with the 'User Desired Style', "
             "you MUST suggest replacing it. Suggest additions only for truly empty areas. "
+            "ACCESSORY RULE: Ensure that at least 1 or 2 of your recommendations are small decorative accessories (e.g., rugs, plants, cushions, lighting) to complete the room's atmosphere. "
             "DE-DUPLICATION RULE: All 5 recommendations MUST be for completely different types of furniture (e.g., do not suggest two rugs or two tables). "
             "Return a JSON object with a 'recommendations' key. Each recommendation should be a search query "
             "that includes the target style (e.g., 'Minimalist modern sofa to replace old one', 'Cozy jute rug').\n"
@@ -105,6 +106,14 @@ class ReasoningService:
                 for c in candidates
             ])
 
+            if design_plan:
+                previously_selected_text = "\n".join([
+                    f"- {item['item_name']} ({item['category']}), Color: {item.get('color', 'Unknown')}. Justification: {item['justification']}"
+                    for item in design_plan
+                ])
+            else:
+                previously_selected_text = "None yet. You are selecting the first item."
+
             selection_prompt = (
                 "### SYSTEM INSTRUCTION\n"
                 "YOU ARE A PROFESSIONAL INTERIOR DESIGNER. YOUR GOAL IS A BALANCED AND FUNCTIONAL LAYOUT.\n\n"
@@ -117,15 +126,17 @@ class ReasoningService:
                 f"User Design Goal: {user_query}\n"
                 f"Target Recommendation Query: {query}\n"
                 f"Catalog Candidates:\n{candidates_text}\n"
-                f"STRICTLY FORBIDDEN ZONES (Already occupied): {', '.join(placed_zones)}\n\n"
+                f"STRICTLY FORBIDDEN ZONES (Already occupied): {', '.join(placed_zones) if placed_zones else 'None'}\n"
+                f"ALREADY SELECTED ITEMS (Ensure style and color coordination with these):\n{previously_selected_text}\n\n"
                 "### TASK\n"
                 "Pick the SINGLE best item and assign it a UNIQUE zone. \n"
                 "### CONSTRAINTS\n"
-                "1. PLACEMENT: Describe the position naturally but include the Zone (e.g., 'In Zone 5, centered under the coffee table' or 'In Zone 3, to the right of the sofa').\n"
-                "2. JUSTIFICATION: Explain why this specific item resolves a style conflict or spatial flaw.\n"
-                "3. UNIQUENESS: Do not place multiple items in the same grid zone unless it is a replacement or a logical pairing (like a rug under a table).\n\n"
+                "1. PLACEMENT (Technical): Describe the position naturally but include the Zone (e.g., 'In Zone 5, centered under the coffee table'). This is for AI visualization.\n"
+                "2. FRIENDLY PLACEMENT (User-facing): Provide a VERY short and simple description of the location for a human user. Use relative positions like 'To the right of the sofa', 'To the left of the table', 'In the corner', etc., when applicable. DO NOT use 'Zone' numbers. Must be in English.\n"
+                "3. JUSTIFICATION: Explain why this specific item resolves a style conflict or spatial flaw.\n"
+                "4. UNIQUENESS: Do not place multiple items in the same grid zone unless it is a replacement or a logical pairing (like a rug under a table).\n\n"
                 "### OUTPUT FORMAT\n"
-                "Return ONLY a JSON object with: item_id (int), justification (str), and placement (str)."
+                "Return ONLY a JSON object with: item_id (int), justification (str), placement (str), and friendly_placement (str)."
             )
 
             try:
@@ -146,6 +157,7 @@ class ReasoningService:
                 # Extract specific data from Groq
                 justification = selection_data.get('justification', f"Fits the {user_query} style.")
                 placement_text = selection_data.get('placement', "Place in an empty zone.")
+                friendly_placement = selection_data.get('friendly_placement', "In the room.")
                 
                 print(f"DEBUG: Groq selected: {best_item.Name} for zone: {placement_text}")
                 
@@ -155,9 +167,12 @@ class ReasoningService:
                 design_plan.append({
                     "item_name": best_item.Name,
                     "category": best_item.Category,
+                    "color": best_item.Color,
                     "justification": justification,
                     "placement": placement_text,
-                    "image_url": best_item.Image_URL
+                    "friendly_placement": friendly_placement,
+                    "image_url": best_item.Image_URL,
+                    "product_url": best_item.Product_URL
                 })
             except Exception as e:
                 print(f"DEBUG Error during selection for {query}: {str(e)}")
@@ -166,18 +181,22 @@ class ReasoningService:
                 design_plan.append({
                     "item_name": candidates[0].Name,
                     "category": candidates[0].Category,
+                    "color": candidates[0].Color,
                     "justification": "DEBUG: Groq Failed Selection",
                     "placement": "DEBUG: Groq Failed Placement",
-                    "image_url": candidates[0].Image_URL
+                    "friendly_placement": "DEBUG: Groq Failed Friendly Placement",
+                    "image_url": candidates[0].Image_URL,
+                    "product_url": candidates[0].Product_URL
                 })
 
-        # --- Step E: Multimodal Visualizer ---
-        # Send the original room image and the finalized design plan to Gemini 1.5 Pro
+        # Return only the plan
+        return {
+            "items": design_plan
+        }
+
+    async def generate_visualization(self, image_bytes: bytes, design_plan: List[Dict[str, Any]]) -> str:
+        """Takes the finalized design plan and original image to generate the visual render."""
         print("--- Initiating Multimodal Visualization ---")
         visualized_b64 = await self.visualizer.render_design(image_bytes, design_plan)
+        return visualized_b64
 
-        # Return both the plan and the visualizer's output
-        return {
-            "items": design_plan,
-            "visualized_image": visualized_b64
-        }

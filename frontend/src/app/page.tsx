@@ -15,24 +15,30 @@ const MOCK_DATA: FurnitureItem[] = [
     category: "Sofa",
     price: 3995,
     placement: "In Zone 5, main wall as the focal point",
+    friendly_placement: "Against the main wall",
     justification: "Fits the spatial constraints while maintaining the requested aesthetic with its clean lines and premium feel.",
-    image_url: "https://www.ikea.com/il/he/images/products/landskrona-3-seat-sofa-gunnared-dark-grey-wood__0602115_pe680184_s5.jpg?f=xl"
+    image_url: "https://www.ikea.com/il/he/images/products/landskrona-3-seat-sofa-gunnared-dark-grey-wood__0602115_pe680184_s5.jpg?f=xl",
+    product_url: "https://www.ikea.com/il/he/p/landskrona-3-seat-sofa-gunnared-dark-grey-wood-s59270311/"
   },
   {
     item_name: "STOCKHOLM",
     category: "Coffee table",
     price: 995,
     placement: "In Zone 5, centered in front of the sofa",
+    friendly_placement: "To the left of the sofa",
     justification: "The walnut veneer adds warmth and a natural touch that balances the modern sofa perfectly.",
-    image_url: "https://www.ikea.com/il/he/images/products/stockholm-coffee-table-walnut-veneer__0181245_pe332924_s5.jpg?f=xl"
+    image_url: "https://www.ikea.com/il/he/images/products/stockholm-coffee-table-walnut-veneer__0181245_pe332924_s5.jpg?f=xl",
+    product_url: "https://www.ikea.com/il/he/p/stockholm-coffee-table-walnut-veneer-70239710/"
   },
   {
     item_name: "STRÖG",
     category: "Carpet",
     price: 450,
     placement: "In Zone 5, spanning under the sofa and table",
+    friendly_placement: "Under the sofa and table",
     justification: "A jute rug adds texture and a cozy 'Scandi' feel to the entire arrangement.",
-    image_url: "https://www.ikea.com/il/he/images/products/stroeg-rug-flatwoven-natural__1062489_pe850843_s5.jpg?f=xl"
+    image_url: "https://www.ikea.com/il/he/images/products/stroeg-rug-flatwoven-natural__1062489_pe850843_s5.jpg?f=xl",
+    product_url: "https://www.ikea.com/il/he/p/stroeg-rug-flatwoven-natural-00527376/"
   }
 ];
 
@@ -52,6 +58,8 @@ export default function Home() {
   const [currentMessageIndex, setCurrentMessageIndex] = useState(0);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [currentStyle, setCurrentStyle] = useState("");
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
+  const [isVisualizing, setIsVisualizing] = useState(false);
 
   // Cycle through loading messages
   useEffect(() => {
@@ -73,6 +81,7 @@ export default function Home() {
     const previewUrl = URL.createObjectURL(image);
     setImagePreview(previewUrl);
     setCurrentStyle(style);
+    setOriginalFile(image);
     
     setIsLoading(true);
     setItems(null);
@@ -94,10 +103,8 @@ export default function Home() {
 
       const data = await response.json();
       
-      // The backend returns { design_plan: { items: [...], visualized_image: "..." } }
       const plan = data.design_plan;
       setItems(plan.items);
-      setVisualizedImage(plan.visualized_image);
       
     } catch (error) {
       console.error("Design generation failed:", error);
@@ -107,9 +114,39 @@ export default function Home() {
     }
   };
 
+  const handleVisualize = async () => {
+    if (!originalFile || !items) return;
+    setIsVisualizing(true);
+    
+    const formData = new FormData();
+    formData.append("file", originalFile);
+    formData.append("plan", JSON.stringify(items));
+    
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/visualize`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error("Server response was not ok");
+      }
+
+      const data = await response.json();
+      setVisualizedImage(data.visualized_image);
+      
+    } catch (error) {
+      console.error("Visualization failed:", error);
+      alert("Visualization failed. Please try again.");
+    } finally {
+      setIsVisualizing(false);
+    }
+  };
+
   const handleReset = () => {
     setItems(null);
     setVisualizedImage(null);
+    setOriginalFile(null);
     if (imagePreview) {
       URL.revokeObjectURL(imagePreview);
       setImagePreview(null);
@@ -251,8 +288,22 @@ export default function Home() {
                   <Badge className="bg-zinc-100 text-zinc-900 hover:bg-zinc-200 border-none px-4 py-1 text-sm">Vision Engine</Badge>
                   <h3 className="text-3xl md:text-5xl font-bold text-white leading-tight">See it in your room</h3>
                   <p className="text-zinc-400 text-lg">
-                    Our multimodal AI has rendered your choices directly onto your uploaded photo.
+                    {visualizedImage 
+                      ? "Our multimodal AI has rendered your choices directly onto your uploaded photo."
+                      : "Ready to see how these items look in your actual room? Our AI will composite the furniture exactly where it belongs."}
                   </p>
+                  
+                  {!visualizedImage && !isVisualizing && (
+                    <Button 
+                      size="lg" 
+                      onClick={handleVisualize}
+                      className="bg-white text-zinc-900 hover:bg-zinc-100 rounded-full h-14 px-8 text-lg font-bold w-full md:w-auto"
+                    >
+                      <Sparkles className="w-5 h-5 mr-2" />
+                      Love it! Generate Visualization
+                    </Button>
+                  )}
+
                   {visualizedImage && (
                     <a href={`data:image/png;base64,${visualizedImage}`} download="ai-design-plan.png">
                       <Button size="lg" className="bg-white text-zinc-900 hover:bg-zinc-100 rounded-full h-14 px-8 text-lg font-bold">
@@ -268,10 +319,15 @@ export default function Home() {
                         alt="AI Design Rendering" 
                         className="absolute inset-0 object-cover w-full h-full"
                       />
-                   ) : (
+                   ) : isVisualizing ? (
                      <div className="relative z-20 text-white/50 flex flex-col items-center">
-                        <Sparkles className="w-12 h-12 mb-2" />
+                        <div className="w-10 h-10 border-4 border-zinc-600 border-t-white rounded-full animate-spin mb-4" />
                         <span className="font-medium tracking-widest uppercase text-xs">Processing Visualization...</span>
+                     </div>
+                   ) : (
+                     <div className="relative z-20 text-white/50 flex flex-col items-center opacity-50">
+                        <Sparkles className="w-12 h-12 mb-2" />
+                        <span className="font-medium tracking-widest uppercase text-xs text-center px-4">Waiting for your approval to start rendering</span>
                      </div>
                    )}
                 </div>

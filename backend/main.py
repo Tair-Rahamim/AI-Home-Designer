@@ -1,5 +1,6 @@
 from dotenv import load_dotenv
 import os
+import json
 # Load environment variables from .env file in the same directory as this file
 env_path = os.path.join(os.path.dirname(__file__), '.env')
 load_dotenv(dotenv_path=env_path)
@@ -103,3 +104,21 @@ async def create_design_plan(
         return {"design_plan": plan}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate design plan: {str(e)}")
+
+@app.post(
+    "/visualize",
+    summary="Generate Visual Room Render",
+    description="Takes the approved furniture plan and composites it onto the room image."
+)
+async def create_visualization(
+    file: UploadFile = File(..., description="The original room image"),
+    plan: str = Form(..., description="JSON string of the approved furniture items"),
+    service: ReasoningService = Depends(get_reasoning_service)
+):
+    try:
+        contents = await file.read()
+        design_plan = json.loads(plan)
+        visualized_b64 = await service.generate_visualization(contents, design_plan)
+        return {"visualized_image": visualized_b64}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate visualization: {str(e)}")

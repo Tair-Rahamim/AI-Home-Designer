@@ -37,16 +37,30 @@ class ChromaDBRepository(IFurnitureRepository):
             
         # Verify that all required columns are present
         required_cols = ["ID", "Name", "Category", "Description", "Price", "Image_URL"]
-        for col in required_cols:
-            if col not in df.columns:
-                raise ValueError(f"Missing required column: {col}")
+        # Note: Product_URL and Color are optional
+        if "Product_URL" not in df.columns:
+            df["Product_URL"] = ""
+        if "Color" not in df.columns:
+            df["Color"] = ""
                 
         # Drop rows with missing essential data
         df = df.dropna(subset=["ID", "Description"])
         
         # Extract data for ChromaDB
         ids = df["ID"].astype(str).tolist()
-        documents = df["Description"].astype(str).tolist()
+        
+        # Combine fields to enrich the semantic document (Name, Category, Color, Description)
+        names = df["Name"].fillna("").astype(str)
+        categories = df["Category"].fillna("").astype(str)
+        colors = df["Color"].fillna("").astype(str)
+        descriptions = df["Description"].fillna("").astype(str)
+        
+        documents = (
+            "Name: " + names + 
+            " | Category: " + categories + 
+            " | Color: " + colors + 
+            " | Description: " + descriptions
+        ).tolist()
         
         # Prepare metadata keeping types as simple primitives (int/float/str) 
         metadatas = []
@@ -54,8 +68,10 @@ class ChromaDBRepository(IFurnitureRepository):
             metadata = {
                 "Name": str(row["Name"]) if pd.notna(row["Name"]) else "",
                 "Category": str(row["Category"]) if pd.notna(row["Category"]) else "",
+                "Color": str(row["Color"]) if pd.notna(row["Color"]) else "",
                 "Price": int(row["Price"]) if pd.notna(row["Price"]) else 0,
-                "Image_URL": str(row["Image_URL"]) if pd.notna(row["Image_URL"]) else ""
+                "Image_URL": str(row["Image_URL"]) if pd.notna(row["Image_URL"]) else "",
+                "Product_URL": str(row["Product_URL"]) if pd.notna(row["Product_URL"]) else ""
             }
             metadatas.append(metadata)
             
@@ -89,8 +105,10 @@ class ChromaDBRepository(IFurnitureRepository):
                 Name=metadata.get("Name", ""),
                 Category=metadata.get("Category", ""),
                 Description=description,
+                Color=metadata.get("Color", ""),
                 Price=metadata.get("Price", 0),
-                Image_URL=metadata.get("Image_URL", "")
+                Image_URL=metadata.get("Image_URL", ""),
+                Product_URL=metadata.get("Product_URL", "")
             )
             items.append(item)
             
@@ -113,6 +131,8 @@ class ChromaDBRepository(IFurnitureRepository):
             Name=metadata.get("Name", ""),
             Category=metadata.get("Category", ""),
             Description=description,
+            Color=metadata.get("Color", ""),
             Price=metadata.get("Price", 0),
-            Image_URL=metadata.get("Image_URL", "")
+            Image_URL=metadata.get("Image_URL", ""),
+            Product_URL=metadata.get("Product_URL", "")
         )
