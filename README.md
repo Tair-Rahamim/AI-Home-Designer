@@ -2,6 +2,8 @@
 
 Upload a photo of your room, describe the style you want, and get an AI-curated interior design plan built from real IKEA products — then see the furniture rendered into your own room.
 
+![Design plan: furniture cards with placement and designer notes](docs/design-plan.png)
+
 ## How it works
 
 1. **Room analysis** — Google Gemini (vision) analyzes the uploaded photo: current style, color palette, lighting, and the furniture layout on a 3×3 grid.
@@ -9,6 +11,8 @@ Upload a photo of your room, describe the style you want, and get an AI-curated 
 3. **Catalog search (RAG)** — each need is matched against a local IKEA catalog using semantic search in ChromaDB (`all-MiniLM-L6-v2` embeddings).
 4. **Selection & placement** — the LLM picks the best candidate for each need, assigns it a unique zone in the room, and writes a short designer note. Duplicate categories are filtered out.
 5. **Visualization (on approval)** — after the user approves the plan, Gemini's image model composites the selected furniture into the original photo.
+
+![Visualization step: the user approves the plan before rendering](docs/visualization-step.png)
 
 ## Tech stack
 
