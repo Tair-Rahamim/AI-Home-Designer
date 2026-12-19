@@ -2,11 +2,29 @@
 
 Upload a photo of your room, describe the style you want, and get an AI-curated interior design plan built from real IKEA products — then see the furniture rendered into your own room.
 
-📄 **[Project presentation (PDF)](docs/AI_Home_Designer_Presentation.pdf)**
+🎬 **[Watch the demo video](https://drive.google.com/file/d/1T2bGRee7AYkXtdu3SjTtalEaWc72cyhr/view?usp=sharing)** · 📄 **[Project presentation (PDF)](docs/AI_Home_Designer_Presentation.pdf)**
 
-![Before and after: a room redesigned with IKEA furniture](docs/before-after.jpg)
+## Demo
+
+One full run, style: *"warm and modern"*.
+
+**1. The AI recommends IKEA products**, each with a placement and a designer note:
 
 ![Design plan: furniture cards with placement and designer notes](docs/design-plan.png)
+
+**2. The user approves the plan** before the image is generated:
+
+![Visualization step: the user approves the plan before rendering](docs/visualization-step.png)
+
+**3. The chosen furniture is rendered into the original room:**
+
+![Before and after of the demo room](docs/demo-before-after.jpg)
+
+### More examples
+
+A different room, redesigned in a separate run:
+
+![Before and after: another room redesigned with IKEA furniture](docs/before-after.jpg)
 
 ## How it works
 
@@ -15,8 +33,6 @@ Upload a photo of your room, describe the style you want, and get an AI-curated 
 3. **Catalog search (RAG)** — each need is matched against a local IKEA catalog using semantic search in ChromaDB (`all-MiniLM-L6-v2` embeddings).
 4. **Selection & placement** — the LLM picks the best candidate for each need, assigns it a unique zone in the room, and writes a short designer note. Duplicate categories are filtered out.
 5. **Visualization (on approval)** — after the user approves the plan, Gemini's image model composites the selected furniture into the original photo.
-
-![Visualization step: the user approves the plan before rendering](docs/visualization-step.png)
 
 ## Tech stack
 
