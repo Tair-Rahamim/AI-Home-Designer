@@ -4,27 +4,15 @@ Upload a photo of your room, describe the style you want, and get an AI-curated 
 
 🎬 **[Watch the demo video](https://drive.google.com/file/d/1T2bGRee7AYkXtdu3SjTtalEaWc72cyhr/view?usp=sharing)** · 📄 **[Project presentation (PDF)](docs/AI_Home_Designer_Presentation.pdf)**
 
-## Demo
+## Results
 
-One full run, style: *"warm and modern"*.
+Real rooms before and after, redesigned with IKEA furniture recommended by the AI.
 
-**1. The AI recommends IKEA products**, each with a placement and a designer note:
+![Before and after, example 1](docs/before-after-1.jpg)
 
-![Design plan: furniture cards with placement and designer notes](docs/design-plan.png)
+![Before and after, example 2](docs/before-after-2.jpg)
 
-**2. The user approves the plan** before the image is generated:
-
-![Visualization step: the user approves the plan before rendering](docs/visualization-step.png)
-
-**3. The chosen furniture is rendered into the original room:**
-
-![Before and after of the demo room](docs/demo-before-after.jpg)
-
-### More examples
-
-A different room, redesigned in a separate run:
-
-![Before and after: another room redesigned with IKEA furniture](docs/before-after.jpg)
+![Before and after, example 3](docs/before-after-3.jpg)
 
 ## How it works
 
