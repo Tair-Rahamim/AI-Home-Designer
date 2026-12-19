@@ -2,6 +2,8 @@
 
 Upload a photo of your room, describe the style you want, and get an AI-curated interior design plan built from real IKEA products — then see the furniture rendered into your own room.
 
+📄 **[Project presentation (PDF)](docs/AI_Home_Designer_Presentation.pdf)**
+
 ![Before and after: a room redesigned with IKEA furniture](docs/before-after.jpg)
 
 ![Design plan: furniture cards with placement and designer notes](docs/design-plan.png)
